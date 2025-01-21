@@ -6,15 +6,14 @@ import {
   GameConfig,
   Bullet,
   Enemy,
+  IGameEngine,
 } from "../types/game";
 
 /**
  * ゲームエンジンクラス
- *
- * ゲームの状態管理とロジックを担当する。UIレンダリングから独立した
- * ヘッドレスな実装により、テスト可能性を確保する。
+ * IGameEngineインターフェースの実装
  */
-export class GameEngine {
+export class GameEngine implements IGameEngine {
   private config: GameConfig;
   private state: GameState;
 
@@ -51,30 +50,18 @@ export class GameEngine {
     };
   }
 
-  /**
-   * キー入力状態を更新する
-   */
   setKeyState(key: keyof KeyState, isPressed: boolean): void {
     this.state.keys[key] = isPressed;
   }
 
-  /**
-   * マウス座標を更新する
-   */
   setMousePosition(pos: Point): void {
     this.state.mousePos = { ...pos };
   }
 
-  /**
-   * プレイヤーの位置を直接設定する（テスト用）
-   */
   setPlayerPosition(pos: Point): void {
     this.state.playerPos = { ...pos };
   }
 
-  /**
-   * 弾を発射する
-   */
   shoot(): void {
     const { playerPos, direction } = this.state;
     const { bulletSpeed } = this.config;
@@ -230,9 +217,6 @@ export class GameEngine {
     return { dx, dy };
   }
 
-  /**
-   * ゲームの状態を1フレーム分更新する
-   */
   update(): void {
     const { playerPos } = this.state;
     const { dx, dy } = this.calculateMovement();
@@ -266,16 +250,10 @@ export class GameEngine {
     this.updateBullets();
   }
 
-  /**
-   * 現在のゲーム状態を取得する
-   */
   getState(): GameState {
     return { ...this.state };
   }
 
-  /**
-   * プレイヤーの三角形の頂点を計算する
-   */
   getPlayerPoints(): Point[] {
     const { playerSize } = this.config;
     const { playerPos, direction } = this.state;
