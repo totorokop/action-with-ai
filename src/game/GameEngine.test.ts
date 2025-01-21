@@ -10,6 +10,9 @@ describe("GameEngine", () => {
     height: 600,
     playerSize: 20,
     moveSpeed: 5,
+    bulletSpeed: 5,
+    bulletSize: 8,
+    enemySize: 30,
     obstacles: [{ x: 200, y: 200, width: 50, height: 50 }],
   };
 
@@ -113,28 +116,100 @@ describe("GameEngine", () => {
   });
 
   describe("プレイヤーの向き", () => {
-    it("右向き（0度）", () => {
-      engine.setKeyState("ArrowRight", true);
+    it("マウスの方向を向く", () => {
+      const engine = new GameEngine(defaultConfig);
+
+      // プレイヤーを中央に配置
+      const centerX = defaultConfig.width / 2;
+      const centerY = defaultConfig.height / 2;
+      engine.setPlayerPosition({ x: centerX, y: centerY });
+
+      // マウスを右に設定
+      engine.setMousePosition({ x: centerX + 100, y: centerY });
       engine.update();
       expect(engine.getState().direction).toBe(0);
-    });
 
-    it("左向き（180度）", () => {
-      engine.setKeyState("ArrowLeft", true);
+      // マウスを左に設定
+      engine.setMousePosition({ x: centerX - 100, y: centerY });
       engine.update();
       expect(engine.getState().direction).toBe(180);
-    });
 
-    it("上向き（-90度）", () => {
-      engine.setKeyState("ArrowUp", true);
+      // マウスを上に設定
+      engine.setMousePosition({ x: centerX, y: centerY - 100 });
       engine.update();
       expect(engine.getState().direction).toBe(-90);
-    });
 
-    it("下向き（90度）", () => {
-      engine.setKeyState("ArrowDown", true);
+      // マウスを下に設定
+      engine.setMousePosition({ x: centerX, y: centerY + 100 });
       engine.update();
       expect(engine.getState().direction).toBe(90);
+    });
+  });
+
+  describe("敵との衝突判定", () => {
+    it("弾が敵に当たると敵が消滅する", () => {
+      const engine = new GameEngine(defaultConfig);
+
+      // プレイヤーを配置
+      engine.setPlayerPosition({ x: 100, y: 100 });
+
+      // 敵の位置に向けて弾を発射
+      engine.setMousePosition({ x: 300, y: 100 }); // 右向きに設定
+      engine.shoot();
+
+      // 弾が敵に当たるまで更新
+      for (let i = 0; i < 20; i++) {
+        engine.update();
+      }
+
+      // 敵が消滅していることを確認
+      const state = engine.getState();
+      const aliveEnemies = state.enemies.filter((enemy) => enemy.alive);
+      expect(aliveEnemies.length).toBeLessThan(state.enemies.length);
+    });
+
+    it("弾が敵から外れた場合、敵は消滅しない", () => {
+      const engine = new GameEngine(defaultConfig);
+      const initialState = engine.getState();
+      const initialEnemyCount = initialState.enemies.length;
+
+      // プレイヤーを左下に配置
+      engine.setPlayerPosition({ x: 50, y: defaultConfig.height - 50 });
+
+      // 画面外に向けて弾を発射（左下から左上へ）
+      engine.setMousePosition({ x: 0, y: 0 });
+      engine.shoot();
+
+      // 数フレーム更新
+      for (let i = 0; i < 20; i++) {
+        engine.update();
+      }
+
+      // 敵が全て生存していることを確認
+      const state = engine.getState();
+      const aliveEnemies = state.enemies.filter((enemy) => enemy.alive);
+      expect(aliveEnemies.length).toBe(initialEnemyCount);
+    });
+
+    it("複数の敵がいる場合、当たった敵のみが消滅する", () => {
+      const engine = new GameEngine(defaultConfig);
+
+      // プレイヤーを配置
+      engine.setPlayerPosition({ x: 100, y: 100 });
+
+      // 最初の敵の位置に向けて弾を発射
+      engine.setMousePosition({ x: 300, y: 100 }); // 右向きに設定
+      engine.shoot();
+
+      // 弾が敵に当たるまで更新
+      for (let i = 0; i < 20; i++) {
+        engine.update();
+      }
+
+      // 一部の敵のみが消滅していることを確認
+      const state = engine.getState();
+      const aliveEnemies = state.enemies.filter((enemy) => enemy.alive);
+      expect(aliveEnemies.length).toBe(state.enemies.length - 1);
     });
   });
 });
