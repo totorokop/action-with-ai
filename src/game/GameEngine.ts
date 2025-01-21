@@ -4,6 +4,8 @@ import {
   KeyState,
   GameState,
   GameConfig,
+  Bullet,
+  Enemy,
 } from "../types/game";
 
 /**
@@ -17,7 +19,12 @@ export class GameEngine {
   private state: GameState;
 
   constructor(config: GameConfig) {
-    this.config = config;
+    this.config = {
+      ...config,
+      bulletSpeed: 5, // 弾速を遅く
+      bulletSize: 8, // 弾サイズを大きく
+      enemySize: 30, // 敵のサイズ
+    };
     this.state = {
       playerPos: { x: config.width / 2, y: config.height / 2 },
       direction: 0,
@@ -35,6 +42,12 @@ export class GameEngine {
         e: false,
       },
       mousePos: { x: config.width / 2, y: config.height / 2 },
+      bullets: [],
+      enemies: [
+        { x: 100, y: 100, size: config.enemySize, alive: true },
+        { x: 700, y: 100, size: config.enemySize, alive: true },
+        { x: 400, y: 500, size: config.enemySize, alive: true },
+      ],
     };
   }
 
@@ -57,6 +70,82 @@ export class GameEngine {
    */
   setPlayerPosition(pos: Point): void {
     this.state.playerPos = { ...pos };
+  }
+
+  /**
+   * 弾を発射する
+   */
+  shoot(): void {
+    const { playerPos, direction } = this.state;
+    const { bulletSpeed } = this.config;
+
+    const bullet: Bullet = {
+      x: playerPos.x,
+      y: playerPos.y,
+      direction: direction,
+      speed: bulletSpeed,
+      alive: true,
+    };
+
+    this.state.bullets.push(bullet);
+  }
+
+  /**
+   * 弾と敵の衝突判定
+   */
+  private checkBulletEnemyCollision(bullet: Bullet, enemy: Enemy): boolean {
+    const dx = bullet.x - enemy.x;
+    const dy = bullet.y - enemy.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    return distance < enemy.size / 2 + this.config.bulletSize;
+  }
+
+  /**
+   * 弾の位置を更新する
+   */
+  private updateBullets(): void {
+    const { width, height } = this.config;
+
+    this.state.bullets = this.state.bullets.filter((bullet) => {
+      if (!bullet.alive) return false;
+
+      // 弾の移動
+      const rad = (bullet.direction * Math.PI) / 180;
+      bullet.x += Math.cos(rad) * bullet.speed;
+      bullet.y += Math.sin(rad) * bullet.speed;
+
+      // 画面外判定
+      if (
+        bullet.x < 0 ||
+        bullet.x > width ||
+        bullet.y < 0 ||
+        bullet.y > height
+      ) {
+        return false;
+      }
+
+      // 障害物との衝突判定
+      const hitObstacle = this.config.obstacles.some((obs) => {
+        return (
+          bullet.x >= obs.x &&
+          bullet.x <= obs.x + obs.width &&
+          bullet.y >= obs.y &&
+          bullet.y <= obs.y + obs.height
+        );
+      });
+
+      if (hitObstacle) return false;
+
+      // 敵との衝突判定
+      for (const enemy of this.state.enemies) {
+        if (enemy.alive && this.checkBulletEnemyCollision(bullet, enemy)) {
+          enemy.alive = false;
+          return false;
+        }
+      }
+
+      return true;
+    });
   }
 
   /**
@@ -172,6 +261,9 @@ export class GameEngine {
 
     // 常にマウスの方向を向くように更新
     this.state.direction = this.calculateDirection();
+
+    // 弾の更新
+    this.updateBullets();
   }
 
   /**

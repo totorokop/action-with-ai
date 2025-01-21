@@ -9,6 +9,9 @@ const gameConfig = {
   height: 600,
   playerSize: 20,
   moveSpeed: 5,
+  bulletSpeed: 5,
+  bulletSize: 8,
+  enemySize: 30,
   obstacles: [
     { x: 200, y: 200, width: 50, height: 50 },
     { x: 500, y: 300, width: 80, height: 30 },
@@ -78,6 +81,11 @@ function App() {
       }
     };
 
+    // クリックハンドラ
+    const handleClick = () => {
+      engine.shoot();
+    };
+
     // メインループ
     let frameId: number;
     const gameLoop = () => {
@@ -90,6 +98,7 @@ function App() {
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
     window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("click", handleClick);
     frameId = requestAnimationFrame(gameLoop);
 
     // クリーンアップ
@@ -98,6 +107,7 @@ function App() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
       window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("click", handleClick);
     };
   }, []);
 
@@ -125,6 +135,31 @@ function App() {
             width={obs.width}
             height={obs.height}
             fill="#666"
+          />
+        ))}
+
+        {/* 敵 */}
+        {gameState.enemies.map(
+          (enemy, i) =>
+            enemy.alive && (
+              <circle
+                key={`enemy-${i}`}
+                cx={enemy.x}
+                cy={enemy.y}
+                r={enemy.size / 2}
+                fill="#00f"
+              />
+            )
+        )}
+
+        {/* 弾 */}
+        {gameState.bullets.map((bullet, i) => (
+          <circle
+            key={`bullet-${i}`}
+            cx={bullet.x}
+            cy={bullet.y}
+            r={gameConfig.bulletSize}
+            fill="#f00"
           />
         ))}
 
