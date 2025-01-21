@@ -11,7 +11,6 @@ import {
 
 /**
  * ゲームエンジンクラス
- * IGameEngineインターフェースの実装
  */
 export class GameEngine implements IGameEngine {
   private config: GameConfig;
@@ -20,12 +19,12 @@ export class GameEngine implements IGameEngine {
   constructor(config: GameConfig) {
     this.config = {
       ...config,
-      bulletSpeed: 5, // 弾速を遅く
-      bulletSize: 8, // 弾サイズを大きく
-      enemySize: 30, // 敵のサイズ
+      bulletSpeed: 5,
+      bulletSize: 8,
+      enemySize: 30,
     };
     this.state = {
-      playerPos: { x: config.width / 2, y: config.height / 2 },
+      playerPos: { x: 2500, y: 2500 },
       direction: 0,
       keys: {
         ArrowUp: false,
@@ -40,13 +39,14 @@ export class GameEngine implements IGameEngine {
         o: false,
         e: false,
       },
-      mousePos: { x: config.width / 2, y: config.height / 2 },
+      mousePos: { x: 2500, y: 2500 },
       bullets: [],
-      enemies: [
-        { x: 100, y: 100, size: config.enemySize, alive: true },
-        { x: 700, y: 100, size: config.enemySize, alive: true },
-        { x: 400, y: 500, size: config.enemySize, alive: true },
-      ],
+      enemies: Array.from({ length: 5 }, () => ({
+        x: Math.random() * config.width,
+        y: Math.random() * config.height,
+        size: config.enemySize,
+        alive: true,
+      })),
     };
   }
 
@@ -78,6 +78,36 @@ export class GameEngine implements IGameEngine {
   }
 
   /**
+   * 敵と障害物の衝突判定
+   */
+  private checkEnemyObstacleCollision(enemyPos: Point): boolean {
+    return this.config.obstacles.some((obs) => {
+      const leftCollision = enemyPos.x + this.config.enemySize / 2 > obs.x;
+      const rightCollision =
+        enemyPos.x - this.config.enemySize / 2 < obs.x + obs.width;
+      const topCollision = enemyPos.y + this.config.enemySize / 2 > obs.y;
+      const bottomCollision =
+        enemyPos.y - this.config.enemySize / 2 < obs.y + obs.height;
+
+      return leftCollision && rightCollision && topCollision && bottomCollision;
+    });
+  }
+
+  /**
+   * 敵同士の衝突判定
+   */
+  private checkEnemyCollision(enemy: Enemy, newPos: Point): boolean {
+    return this.state.enemies.some((other) => {
+      if (!other.alive || other === enemy) return false;
+
+      const dx = newPos.x - other.x;
+      const dy = newPos.y - other.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      return distance < this.config.enemySize;
+    });
+  }
+
+  /**
    * 弾と敵の衝突判定
    */
   private checkBulletEnemyCollision(bullet: Bullet, enemy: Enemy): boolean {
@@ -88,8 +118,78 @@ export class GameEngine implements IGameEngine {
   }
 
   /**
-   * 弾の位置を更新する
+   * プレイヤーから離れた位置に新しい敵を生成する
    */
+  private spawnNewEnemy(): Enemy {
+    const { playerPos } = this.state;
+    const minDistance = 800;
+    let x: number;
+    let y: number;
+
+    do {
+      x = Math.random() * this.config.width;
+      y = Math.random() * this.config.height;
+      const dx = x - playerPos.x;
+      const dy = y - playerPos.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (
+        distance >= minDistance &&
+        !this.checkEnemyObstacleCollision({ x, y })
+      )
+        break;
+    } while (true);
+
+    return {
+      x,
+      y,
+      size: this.config.enemySize,
+      alive: true,
+    };
+  }
+
+  private updateEnemies(): void {
+    const { playerPos } = this.state;
+    const enemySpeed = 2;
+    const maxEnemyCount = 8;
+
+    // 死んでいる敵を配列から削除
+    this.state.enemies = this.state.enemies.filter((enemy) => enemy.alive);
+
+    // 生存している敵の数が最大数より少なければ新しい敵を1体だけ追加
+    if (this.state.enemies.length < maxEnemyCount) {
+      this.state.enemies.push(this.spawnNewEnemy());
+    }
+
+    // 敵の移動を更新
+    this.state.enemies = this.state.enemies.map((enemy) => {
+      if (!enemy.alive) return enemy;
+
+      // プレイヤーへの方向を計算
+      const dx = playerPos.x - enemy.x;
+      const dy = playerPos.y - enemy.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+
+      if (distance > 0) {
+        // 移動先の位置を計算
+        const newPos = {
+          x: enemy.x + (dx / distance) * enemySpeed,
+          y: enemy.y + (dy / distance) * enemySpeed,
+        };
+
+        // 障害物と他の敵との衝突判定
+        if (
+          !this.checkEnemyObstacleCollision(newPos) &&
+          !this.checkEnemyCollision(enemy, newPos)
+        ) {
+          enemy.x = newPos.x;
+          enemy.y = newPos.y;
+        }
+      }
+
+      return enemy;
+    });
+  }
+
   private updateBullets(): void {
     const { width, height } = this.config;
 
@@ -135,18 +235,15 @@ export class GameEngine implements IGameEngine {
     });
   }
 
-  /**
-   * 衝突判定を行う
-   */
   private checkCollision(newPos: Point): boolean {
     const { playerSize } = this.config;
 
     // 画面端との衝突判定
     if (
-      newPos.x < playerSize ||
-      newPos.x > this.config.width - playerSize ||
-      newPos.y < playerSize ||
-      newPos.y > this.config.height - playerSize
+      newPos.x < 0 ||
+      newPos.x > this.config.width ||
+      newPos.y < 0 ||
+      newPos.y > this.config.height
     ) {
       return true;
     }
@@ -162,26 +259,16 @@ export class GameEngine implements IGameEngine {
     });
   }
 
-  /**
-   * プレイヤーからマウスへの角度を計算する
-   */
   private calculateDirection(): number {
     const { playerPos, mousePos } = this.state;
     const dx = mousePos.x - playerPos.x;
     const dy = mousePos.y - playerPos.y;
 
-    // マウス位置とプレイヤー位置が同じ場合は現在の向きを維持
     if (dx === 0 && dy === 0) return this.state.direction;
 
-    // arctanを使用して角度を計算し、度数法に変換
-    let angle = Math.atan2(dy, dx) * (180 / Math.PI);
-
-    return angle;
+    return Math.atan2(dy, dx) * (180 / Math.PI);
   }
 
-  /**
-   * 移動量を計算する
-   */
   private calculateMovement(): { dx: number; dy: number } {
     const { moveSpeed } = this.config;
     const { keys } = this.state;
@@ -202,10 +289,10 @@ export class GameEngine implements IGameEngine {
     if (keys.d) dx += moveSpeed;
 
     // Dvorakキー
-    if (keys[","]) dy -= moveSpeed; // w相当
-    if (keys.o) dy += moveSpeed; // s相当
-    if (keys.a) dx -= moveSpeed; // a相当
-    if (keys.e) dx += moveSpeed; // d相当
+    if (keys[","]) dy -= moveSpeed;
+    if (keys.o) dy += moveSpeed;
+    if (keys.a) dx -= moveSpeed;
+    if (keys.e) dx += moveSpeed;
 
     // 斜め移動時の速度を正規化
     if (dx !== 0 && dy !== 0) {
@@ -248,6 +335,9 @@ export class GameEngine implements IGameEngine {
 
     // 弾の更新
     this.updateBullets();
+
+    // 敵の更新
+    this.updateEnemies();
   }
 
   getState(): GameState {
@@ -260,9 +350,9 @@ export class GameEngine implements IGameEngine {
     const rad = (direction * Math.PI) / 180;
 
     const points: Point[] = [
-      { x: playerSize, y: 0 }, // 先端
-      { x: -playerSize, y: playerSize }, // 左下
-      { x: -playerSize, y: -playerSize }, // 左上
+      { x: playerSize, y: 0 },
+      { x: -playerSize, y: playerSize },
+      { x: -playerSize, y: -playerSize },
     ];
 
     return points.map((p) => ({
