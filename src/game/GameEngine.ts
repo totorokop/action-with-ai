@@ -15,17 +15,22 @@ import {
 export class GameEngine implements IGameEngine {
   private config: GameConfig;
   private state: GameState;
+  private shootCounter: number = 0;
 
   constructor(config: GameConfig) {
     this.config = {
       ...config,
       bulletSpeed: 5,
-      bulletSize: 8,
+      bulletSize: 16, // 弾のサイズを大きく
       enemySize: 30,
     };
     this.state = {
-      playerPos: { x: 2500, y: 2500 },
-      direction: 0,
+      player: {
+        pos: { x: 2500, y: 2500 },
+        direction: 0,
+        maxLife: 3,
+        currentLife: 3,
+      },
       keys: {
         ArrowUp: false,
         ArrowDown: false,
@@ -38,6 +43,7 @@ export class GameEngine implements IGameEngine {
         ",": false,
         o: false,
         e: false,
+        mouseDown: false,
       },
       mousePos: { x: 2500, y: 2500 },
       bullets: [],
@@ -46,6 +52,12 @@ export class GameEngine implements IGameEngine {
         y: Math.random() * config.height,
         size: config.enemySize,
         alive: true,
+        isAttacking: false,
+        attackCooldown: 0,
+        attackFrame: 0,
+        attackDirection: 0,
+        maxLife: 3,
+        currentLife: 3,
       })),
     };
   }
@@ -59,16 +71,16 @@ export class GameEngine implements IGameEngine {
   }
 
   setPlayerPosition(pos: Point): void {
-    this.state.playerPos = { ...pos };
+    this.state.player.pos = { ...pos };
   }
 
   shoot(): void {
-    const { playerPos, direction } = this.state;
+    const { pos, direction } = this.state.player;
     const { bulletSpeed } = this.config;
 
     const bullet: Bullet = {
-      x: playerPos.x,
-      y: playerPos.y,
+      x: pos.x,
+      y: pos.y,
       direction: direction,
       speed: bulletSpeed,
       alive: true,
@@ -121,7 +133,7 @@ export class GameEngine implements IGameEngine {
    * プレイヤーから離れた位置に新しい敵を生成する
    */
   private spawnNewEnemy(): Enemy {
-    const { playerPos } = this.state;
+    const { pos } = this.state.player;
     const minDistance = 800;
     let x: number;
     let y: number;
@@ -129,8 +141,8 @@ export class GameEngine implements IGameEngine {
     do {
       x = Math.random() * this.config.width;
       y = Math.random() * this.config.height;
-      const dx = x - playerPos.x;
-      const dy = y - playerPos.y;
+      const dx = x - pos.x;
+      const dy = y - pos.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
       if (
         distance >= minDistance &&
@@ -144,13 +156,22 @@ export class GameEngine implements IGameEngine {
       y,
       size: this.config.enemySize,
       alive: true,
+      isAttacking: false,
+      attackCooldown: 0,
+      attackFrame: 0,
+      attackDirection: 0,
+      maxLife: 3,
+      currentLife: 3,
     };
   }
 
   private updateEnemies(): void {
-    const { playerPos } = this.state;
+    const { pos } = this.state.player;
     const enemySpeed = 2;
     const maxEnemyCount = 8;
+    const attackRange = 64;
+    const attackDuration = 30;
+    const attackCooldownTime = 60;
 
     // 死んでいる敵を配列から削除
     this.state.enemies = this.state.enemies.filter((enemy) => enemy.alive);
@@ -160,16 +181,66 @@ export class GameEngine implements IGameEngine {
       this.state.enemies.push(this.spawnNewEnemy());
     }
 
-    // 敵の移動を更新
+    // 敵の移動と攻撃を更新
     this.state.enemies = this.state.enemies.map((enemy) => {
       if (!enemy.alive) return enemy;
 
       // プレイヤーへの方向を計算
-      const dx = playerPos.x - enemy.x;
-      const dy = playerPos.y - enemy.y;
+      const dx = pos.x - enemy.x;
+      const dy = pos.y - enemy.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
 
-      if (distance > 0) {
+      // 攻撃クールダウンの更新
+      if (enemy.attackCooldown > 0) {
+        enemy.attackCooldown--;
+      }
+
+      // プレイヤーへの角度を計算
+      const angleToPlayer = Math.atan2(dy, dx);
+
+      // 攻撃範囲内かつクールダウンが0の場合、攻撃開始
+      if (
+        distance <= attackRange &&
+        enemy.attackCooldown === 0 &&
+        !enemy.isAttacking
+      ) {
+        enemy.isAttacking = true;
+        enemy.attackFrame = attackDuration;
+        enemy.attackDirection = angleToPlayer; // 攻撃開始時の方向を記録
+      }
+
+      // 攻撃中の処理
+      if (enemy.isAttacking) {
+        enemy.attackFrame--;
+
+        // 攻撃判定（attackFrame === 20のとき）
+        if (enemy.attackFrame === 20) {
+          if (distance <= attackRange) {
+            // 扇形の角度（60度）をラジアンに変換
+            const sectorAngle = (60 * Math.PI) / 180;
+            // プレイヤーが扇形の範囲内にいるか確認
+            const angleDiff = Math.abs(angleToPlayer - enemy.attackDirection);
+            const normalizedAngleDiff =
+              angleDiff > Math.PI ? 2 * Math.PI - angleDiff : angleDiff;
+
+            if (normalizedAngleDiff <= sectorAngle / 2) {
+              this.state.player.currentLife = Math.max(
+                0,
+                this.state.player.currentLife - 1
+              );
+            }
+          }
+        }
+
+        if (enemy.attackFrame <= 0) {
+          enemy.isAttacking = false;
+          enemy.attackCooldown = attackCooldownTime;
+        }
+        return enemy;
+      }
+
+      // 攻撃中でない場合は移動
+      if (distance > 0 && !enemy.isAttacking) {
         // 移動先の位置を計算
         const newPos = {
           x: enemy.x + (dx / distance) * enemySpeed,
@@ -226,7 +297,10 @@ export class GameEngine implements IGameEngine {
       // 敵との衝突判定
       for (const enemy of this.state.enemies) {
         if (enemy.alive && this.checkBulletEnemyCollision(bullet, enemy)) {
-          enemy.alive = false;
+          enemy.currentLife--;
+          if (enemy.currentLife <= 0) {
+            enemy.alive = false;
+          }
           return false;
         }
       }
@@ -260,11 +334,12 @@ export class GameEngine implements IGameEngine {
   }
 
   private calculateDirection(): number {
-    const { playerPos, mousePos } = this.state;
-    const dx = mousePos.x - playerPos.x;
-    const dy = mousePos.y - playerPos.y;
+    const { pos } = this.state.player;
+    const { mousePos } = this.state;
+    const dx = mousePos.x - pos.x;
+    const dy = mousePos.y - pos.y;
 
-    if (dx === 0 && dy === 0) return this.state.direction;
+    if (dx === 0 && dy === 0) return this.state.player.direction;
 
     return Math.atan2(dy, dx) * (180 / Math.PI);
   }
@@ -305,33 +380,44 @@ export class GameEngine implements IGameEngine {
   }
 
   update(): void {
-    const { playerPos } = this.state;
+    const { pos } = this.state.player;
     const { dx, dy } = this.calculateMovement();
 
     // 移動先の位置を計算
     const newPos = {
-      x: playerPos.x + dx,
-      y: playerPos.y + dy,
+      x: pos.x + dx,
+      y: pos.y + dy,
     };
 
     // 衝突判定
     if (!this.checkCollision(newPos)) {
-      this.state.playerPos = newPos;
+      this.state.player.pos = newPos;
     } else {
       // X軸とY軸の移動を個別に試行
-      const xMove = { x: playerPos.x + dx, y: playerPos.y };
-      const yMove = { x: playerPos.x, y: playerPos.y + dy };
+      const xMove = { x: pos.x + dx, y: pos.y };
+      const yMove = { x: pos.x, y: pos.y + dy };
 
       if (!this.checkCollision(xMove)) {
-        this.state.playerPos.x = xMove.x;
+        this.state.player.pos.x = xMove.x;
       }
       if (!this.checkCollision(yMove)) {
-        this.state.playerPos.y = yMove.y;
+        this.state.player.pos.y = yMove.y;
       }
     }
 
     // 常にマウスの方向を向くように更新
-    this.state.direction = this.calculateDirection();
+    this.state.player.direction = this.calculateDirection();
+
+    // 射撃の更新
+    if (this.state.keys.mouseDown) {
+      this.shootCounter++;
+      if (this.shootCounter >= 24) {
+        this.shoot();
+        this.shootCounter = 0;
+      }
+    } else {
+      this.shootCounter = 0;
+    }
 
     // 弾の更新
     this.updateBullets();
@@ -346,7 +432,7 @@ export class GameEngine implements IGameEngine {
 
   getPlayerPoints(): Point[] {
     const { playerSize } = this.config;
-    const { playerPos, direction } = this.state;
+    const { pos, direction } = this.state.player;
     const rad = (direction * Math.PI) / 180;
 
     const points: Point[] = [
@@ -356,8 +442,8 @@ export class GameEngine implements IGameEngine {
     ];
 
     return points.map((p) => ({
-      x: p.x * Math.cos(rad) - p.y * Math.sin(rad) + playerPos.x,
-      y: p.x * Math.sin(rad) + p.y * Math.cos(rad) + playerPos.y,
+      x: p.x * Math.cos(rad) - p.y * Math.sin(rad) + pos.x,
+      y: p.x * Math.sin(rad) + p.y * Math.cos(rad) + pos.y,
     }));
   }
 }

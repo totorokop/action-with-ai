@@ -35,12 +35,22 @@ export interface Obstacle {
  *   - 右上: (700, 100)
  *   - 中央下: (400, 500)
  * - 弾との衝突判定あり（当たると消滅）
+ * - 攻撃システム:
+ *   - プレイヤーとの距離が64px以内で攻撃モード
+ *   - 攻撃中は移動停止
+ *   - 30フレームの攻撃時間
  */
 export interface Enemy {
   x: number;
   y: number;
   size: number;
   alive: boolean;
+  isAttacking: boolean;
+  attackCooldown: number;
+  attackFrame: number;
+  attackDirection: number; // 攻撃方向（ラジアン）
+  maxLife: number;
+  currentLife: number;
 }
 
 /**
@@ -82,6 +92,21 @@ export interface KeyState {
   ",": boolean; // Dvorak ,
   o: boolean; // Dvorak o
   e: boolean; // Dvorak e
+  mouseDown: boolean; // マウスクリック状態
+}
+
+/**
+ * プレイヤーの状態を表す型
+ * - ライフシステム:
+ *   - 最大ライフ: 30
+ *   - 現在のライフ
+ *   - ダメージを受けると減少
+ */
+export interface PlayerState {
+  pos: Point;
+  direction: number;
+  maxLife: number;
+  currentLife: number;
 }
 
 /**
@@ -101,8 +126,7 @@ export interface KeyState {
  * - 移動速度: 5px/frame（斜め移動時は正規化）
  */
 export interface GameState {
-  playerPos: Point;
-  direction: number;
+  player: PlayerState;
   keys: KeyState;
   mousePos: Point;
   bullets: Bullet[];
