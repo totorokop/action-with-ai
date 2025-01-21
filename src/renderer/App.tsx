@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
-import { GameEngine } from "./game/GameEngine";
-import { GameState, KeyState } from "./types/game";
+import { GameEngine } from "../game/GameEngine";
+import { GameState, KeyState } from "../types/game";
 
 // ゲーム設定
 const gameConfig = {
