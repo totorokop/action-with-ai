@@ -1,8 +1,72 @@
-# React + Vite
+# Action with AI
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+ゲームエンジンを使用したReactアプリケーション
 
-Currently, two official plugins are available:
+## 必要要件
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- Node.js (v18以上推奨)
+- pnpm
+
+## セットアップ
+
+```bash
+# 依存関係のインストール
+pnpm install
+```
+
+## 開発用コマンド
+
+```bash
+# 開発サーバーの起動
+pnpm dev
+
+# ビルド
+pnpm build
+
+# ビルドしたアプリケーションのプレビュー
+pnpm preview
+
+# テストの実行
+pnpm test
+
+# 型チェック
+pnpm typecheck
+
+# リント
+pnpm lint
+```
+
+## プロジェクト構成
+
+```
+src/
+├── game/          # ゲームエンジン関連のコード
+│   └── core/      # コアロジック（衝突判定、戦闘、移動など）
+├── renderer/      # Reactコンポーネント
+└── types/         # 型定義
+```
+
+## 技術スタック
+
+- React
+- TypeScript
+- Vite
+- Vitest (テストフレームワーク)
+
+## コミット
+
+コミットする前に、以下のチェックを実行することを推奨します：
+
+```bash
+# 型チェックとテストを実行
+pnpm typecheck && pnpm test
+
+# リントチェック
+pnpm lint
+```
+
+すべてのチェックが通過したら、コミットしてください：
+
+```bash
+git add .
+git commit -m "コミットメッセージ"
